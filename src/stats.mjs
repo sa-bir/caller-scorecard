@@ -9,7 +9,6 @@ export const HORIZONS_H = [1, 6, 24, 72];
 export const HIT_MULTIPLE = 2; // a "hit" = the price doubled at some point within 24 h
 export const DEAD_RETURN = -0.9; // a "dead" call = down 90% or more at 72 h
 
-/** The rules of the simulated trade every call is scored with (the same for every channel). */
 /**
  * Candle bodies, not wicks. A wick is often one odd trade (a sandwich, a fat finger) inside five minutes that
  * closed back; nobody could rely on selling there. Peaks, targets and stops are measured on max/min(open, close).
@@ -17,6 +16,7 @@ export const DEAD_RETURN = -0.9; // a "dead" call = down 90% or more at 72 h
 export const bodyHigh = (c) => Math.max(c[1], c[4]);
 export const bodyLow = (c) => Math.min(c[1], c[4]);
 
+/** The rules of the simulated trade every call is scored with (the same for every channel). */
 export const STRATEGY = {
   sizeUsd: 100, // position size per call
   takeProfit: 2, // sell everything at 2x
@@ -36,12 +36,14 @@ export function normalize(rows) {
  * The first candle that starts at or after the call: you see the post, then you buy. Its open is the entry.
  * A candle that started up to one candle before the call (the call fell inside it) is used only when there is
  * no later one within an hour, and then its close is the entry (a price after the call, never before it).
+ * `index` is the first candle whose prices count from the entry on: with the fallback that is the candle AFTER
+ * the one that held the call, because that candle's open is a price from before the call.
  */
 export function entryOf(candles, atS) {
   const next = candles.find((c) => c[0] >= atS);
   if (next && next[0] - atS <= HOUR) return { t: next[0], price: next[1], index: candles.indexOf(next), lagS: next[0] - atS };
   const inside = [...candles].reverse().find((c) => c[0] < atS && c[0] + CANDLE_S > atS);
-  if (inside) return { t: inside[0] + CANDLE_S, price: inside[4], index: candles.indexOf(inside), lagS: inside[0] + CANDLE_S - atS };
+  if (inside) return { t: inside[0] + CANDLE_S, price: inside[4], index: candles.indexOf(inside) + 1, lagS: inside[0] + CANDLE_S - atS };
   return null;
 }
 
@@ -58,13 +60,14 @@ export function outcome(candles, atS, { liquidityUsd = null, nowS = Math.floor(D
   if (!e) return { status: 'unpriced', reason: 'no trades in the hour after the call' };
   const end = e.t + 72 * HOUR;
   const win = candles.slice(e.index).filter((c) => c[0] < end);
+  // Two passes: first the peak (the first candle with the highest body), then the lowest body from the entry
+  // up to and including that candle. One pass cannot know, at a dip, that a higher peak is still to come.
   let peak = e.price;
   let peakT = e.t;
+  let peakI = -1;
+  win.forEach((c, i) => { if (bodyHigh(c) > peak) { peak = bodyHigh(c); peakT = c[0]; peakI = i; } });
   let low = e.price;
-  for (const c of win) {
-    if (bodyHigh(c) > peak) { peak = bodyHigh(c); peakT = c[0]; }
-    if (bodyLow(c) < low && c[0] <= peakT) low = bodyLow(c);
-  }
+  for (let i = 0; i <= peakI; i++) low = Math.min(low, bodyLow(win[i]));
   const peak24 = Math.max(e.price, ...win.filter((c) => c[0] < e.t + 24 * HOUR).map(bodyHigh));
   const returns = {};
   for (const h of HORIZONS_H) {
@@ -86,6 +89,9 @@ export function outcome(candles, atS, { liquidityUsd = null, nowS = Math.floor(D
     hit: peak24 / e.price >= HIT_MULTIPLE,
     dead: returns[72] != null && returns[72] <= DEAD_RETURN,
     tradedLastHoursAgo: Math.round((nowS - lastTrade) / HOUR),
+    // Hours from the entry to the start of the last candle inside the 72 h window. A pool that stopped trading
+    // keeps its last price in every later figure, so a small value here means the later returns are stale.
+    lastTradeH: Math.round(((lastTrade - e.t) / HOUR) * 10) / 10,
     trade: simulate(candles, e, liquidityUsd),
   };
 }
@@ -99,9 +105,11 @@ export function impact(sizeUsd, liquidityUsd) {
 
 /**
  * The fixed trade: buy at the entry, sell at take-profit, stop-loss or the 24 h close, whichever comes first.
- * Levels are checked on candle bodies (see bodyHigh); within one candle whose body crosses both, the stop is assumed first (the worse case). Costs: fees on both
- * sides, and price impact from the pool's liquidity at the call (the exit liquidity scaled by sqrt(price
- * ratio), as in a constant-product pool nobody withdrew from; a pulled pool is worse than this estimate).
+ * Levels are checked on candle bodies (see bodyHigh); within one candle whose body crosses both, the stop is
+ * assumed first (the worse case). A stop or a target is filled exactly at its level, even when the body closed
+ * far beyond it: in a fast fall the real fill is worse. Costs: fees on both sides, and, only when the liquidity
+ * at the call is known, price impact (the exit liquidity scaled by sqrt(price ratio), as in a constant-product
+ * pool nobody withdrew from; a pulled pool is worse than this estimate). Unknown liquidity = fees only.
  */
 export function simulate(candles, e, liquidityUsd, s = STRATEGY) {
   const tp = e.price * s.takeProfit;
@@ -125,6 +133,8 @@ export function simulate(candles, e, liquidityUsd, s = STRATEGY) {
     netReturn: net - 1,
     pnlUsd: s.sizeUsd * (net - 1),
     impactKnown: buyImpact != null,
+    // The same trade with fees only (no price impact): one cost model for every call, known liquidity or not.
+    feeOnlyPnlUsd: s.sizeUsd * (gross * (1 - s.feeRate) ** 2 - 1),
   };
 }
 
@@ -143,6 +153,7 @@ export function channelStats(calls) {
   const full = priced.filter((c) => c.outcome.returns[72] != null);
   const alive = full.filter((c) => !c.outcome.dead);
   const pnl = done.map((c) => c.outcome.trade.pnlUsd);
+  const feeOnly = done.map((c) => c.outcome.trade.feeOnlyPnlUsd).filter((x) => x != null);
   const hitRate = (xs) => (xs.length ? xs.filter((c) => c.outcome.hit).length / xs.length : null);
   return {
     calls: calls.length,
@@ -160,6 +171,11 @@ export function channelStats(calls) {
     tradeAvgPnlUsd: mean(pnl),
     tradeTotalPnlUsd: pnl.length ? pnl.reduce((a, b) => a + b, 0) : null,
     tradeWinRate: pnl.length ? pnl.filter((x) => x > 0).length / pnl.length : null,
+    // Price impact is in `tradeAvgPnlUsd` only for the trades whose liquidity at the call is known.
+    tradeImpactKnown: done.filter((c) => c.outcome.trade.impactKnown).length,
+    tradeAvgFeeOnlyPnlUsd: feeOnly.length === pnl.length ? mean(feeOnly) : null,
+    // Calls whose pool had no candle in the last hour before +72 h: their 72 h figures are the last price seen.
+    stoppedBefore72h: full.filter((c) => c.outcome.lastTradeH != null && c.outcome.lastTradeH < 71).length,
   };
 }
 

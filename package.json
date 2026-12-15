@@ -3,8 +3,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test test/",
+    "test": "node --test test/*.test.mjs",
+    "check": "for f in src/*.mjs scripts/*.mjs public/*.js test/*.mjs; do node --check \"$f\" || exit 1; done",
     "build": "node scripts/build.mjs data/calls.json",
+    "repair": "node scripts/repair-pools.mjs",
+    "anchor": "node scripts/anchor.mjs",
     "dev": "wrangler dev",
     "deploy": "wrangler deploy"
   },

@@ -1,6 +1,8 @@
 // The strategy explorer's trade simulation, run in the browser on every call's CoinGecko candles.
 // Same rules as src/stats.mjs `simulate` (levels checked on candle bodies, not wicks), with every parameter adjustable:
-//   delayMin   how long after the post you buy (entry = open of the first candle starting that late or later)
+//   delayMin   how long after the post you buy (entry = open of the first candle starting that late or later;
+//              at delay 0, when no candle starts within an hour of the post, the close of the candle that held
+//              the post, exactly as src/stats.mjs `entryOf` does)
 //   tp, sl     take-profit and stop multiples of the entry (null = none)
 //   holdH      sell at the close this many hours after the entry, if neither level was hit
 //   sizeUsd, feeRate   position size and fee per side
@@ -17,10 +19,22 @@ function impact(sizeUsd, liquidityUsd) {
 export function simulateCall(call, p) {
   const delayS = p.delayMin * 60;
   const rows = call.rows;
-  const i0 = rows.findIndex((r) => r[0] >= delayS);
-  if (i0 < 0 || rows[i0][0] - delayS > 3600) return null;
-  const entry = rows[i0][1];
-  const t0 = rows[i0][0];
+  let i0 = rows.findIndex((r) => r[0] >= delayS);
+  let entry;
+  let t0;
+  if (i0 >= 0 && rows[i0][0] - delayS <= 3600) {
+    entry = rows[i0][1];
+    t0 = rows[i0][0];
+  } else {
+    // Nobody traded in the hour after the post. At delay 0 the published scorecard then enters at the close
+    // of the candle that held the post; that candle's own open is a price from before the post, so the levels
+    // are checked from the next candle on.
+    const inside = delayS === 0 ? rows.findIndex((r) => r[0] < 0 && r[0] + CANDLE_S > 0) : -1;
+    if (inside < 0) return null;
+    entry = rows[inside][4];
+    t0 = rows[inside][0] + CANDLE_S;
+    i0 = inside + 1;
+  }
   const end = t0 + p.holdH * 3600;
   const tp = p.tp ? entry * p.tp : Infinity;
   const sl = p.sl ? entry * p.sl : -Infinity;
@@ -58,15 +72,28 @@ export function scoreRule(calls, p, channel = null) {
   return by;
 }
 
-/** The best rule in hindsight over a small grid: what a follower could at most have squeezed out. */
+/** The grid "best rule in hindsight" searches: every option the explorer offers, entry delay included. */
+export const GRID = { delayMin: [0, 5, 15, 30, 60], tp: [1.5, 2, 3, 5, 10, null], sl: [0.3, 0.5, 0.7, 0.85, null], holdH: [1, 6, 24, 72] };
+export const GRID_SIZE = GRID.delayMin.length * GRID.tp.length * GRID.sl.length * GRID.holdH.length;
+
+/**
+ * The best rule in hindsight over the grid (size and fee stay as in `base`). Picked after the fact on the
+ * same calls, so it flatters. Returns the best rule, its result, and how many of the rules made money.
+ */
 export function bestRule(calls, base, channel = null) {
   let best = null;
-  for (const tp of [1.5, 2, 3, 5, 10, null])
-    for (const sl of [0.3, 0.5, 0.7, 0.85, null])
-      for (const holdH of [1, 6, 24, 72]) {
-        const p = { ...base, tp, sl, holdH };
-        const s = scoreRule(calls, p, channel).get('*');
-        if (s && s.n >= 10 && (!best || s.avg > best.s.avg)) best = { p, s };
-      }
-  return best;
+  let profitable = 0;
+  let tried = 0;
+  for (const delayMin of GRID.delayMin)
+    for (const tp of GRID.tp)
+      for (const sl of GRID.sl)
+        for (const holdH of GRID.holdH) {
+          const p = { ...base, delayMin, tp, sl, holdH };
+          const s = scoreRule(calls, p, channel).get('*');
+          tried++;
+          if (!s || s.n < 10) continue;
+          if (s.avg > 0) profitable++;
+          if (!best || s.avg > best.s.avg) best = { p, s };
+        }
+  return best && { ...best, tried, profitable };
 }

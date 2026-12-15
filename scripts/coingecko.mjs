@@ -4,13 +4,14 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { poolsFrom, wantNextPage } from '../src/pools.mjs';
 
 const PRO = process.env.COINGECKO_PRO_API_KEY;
 const DEMO = process.env.COINGECKO_API_KEY;
 export const BASE = PRO ? 'https://pro-api.coingecko.com/api/v3' : 'https://api.coingecko.com/api/v3';
 const HEADER = PRO ? ['-H', `x-cg-pro-api-key: ${PRO}`] : DEMO ? ['-H', `x-cg-demo-api-key: ${DEMO}`] : [];
-const PACE_MS = Number(process.env.COINGECKO_PACE_MS ?? (PRO ? 150 : 2100));
-const CACHE = process.env.CACHE_DIR ?? new URL('../data/cache/', import.meta.url).pathname;
+const PACE_MS = Number(process.env.COINGECKO_PACE_MS || (PRO ? 150 : 2100));
+const CACHE = process.env.CACHE_DIR || new URL('../data/cache/', import.meta.url).pathname;
 mkdirSync(CACHE, { recursive: true });
 
 let last = 0;
@@ -47,9 +48,22 @@ export function get(path, { maxAgeS = Infinity } = {}) {
   throw new Error(`CoinGecko rate limit for ${path}`);
 }
 
-/** A token's Solana pools (the biggest 20 now, dead ones included while CoinGecko still lists them). */
-export const tokenPools = (mint) => get(`/onchain/networks/solana/tokens/${mint}/pools?page=1`, { maxAgeS: 7 * 86400 });
+/** A token's Solana pools, 20 to a page (dead ones included while CoinGecko still lists them). */
+export const tokenPools = (mint, page = 1) => get(`/onchain/networks/solana/tokens/${mint}/pools?page=${page}`, { maxAgeS: 7 * 86400 });
+
+/** The token's pools for a call at `atS`: page 1, and further pages only while src/pools.mjs asks for them. */
+export function poolsForCall(mint, atS) {
+  const pools = [];
+  for (let page = 1; ; page++) {
+    const got = poolsFrom(tokenPools(mint, page));
+    pools.push(...got);
+    if (!wantNextPage(pools, mint, atS, got.length, page)) return pools;
+  }
+}
 
 /** 5-minute candles of `mint`'s USD price in `pool`, ending before `beforeS`, at most `limit` of them. */
 export const ohlcv5m = (pool, mint, beforeS, limit = 1000) =>
   get(`/onchain/networks/solana/pools/${pool}/ohlcv/minute?aggregate=5&before_timestamp=${beforeS}&limit=${limit}&currency=usd&token=${mint}`);
+
+/** One pool (used to learn its base token when the token's pool list no longer holds it). */
+export const poolInfo = (pool) => get(`/onchain/networks/solana/pools/${pool}`, { maxAgeS: 7 * 86400 });
