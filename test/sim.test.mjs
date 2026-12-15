@@ -9,13 +9,13 @@ const call = (rows, liq = null) => ({ channel: 'x', liq, rows });
 test('entry waits for the delay; target, stop and time exits', () => {
   const base = { delayMin: 0, tp: 2, sl: 0.5, holdH: 24, sizeUsd: 100, feeRate: 0 };
   // rows: [s after call, o, h, l, c]
-  const up = call([[60, 1, 1, 1, 1], [360, 1, 2.2, 1, 2], [660, 2, 2, 2, 2]]);
+  const up = call([[60, 1, 1, 1, 1], [360, 1, 2.2, 1, 2.1], [660, 2, 2, 2, 2]]);
   assert.equal(simulateCall(up, base).exit, 'target');
   assert.ok(Math.abs(simulateCall(up, base).pnlUsd - 100) < 1e-9);
   const late = simulateCall(up, { ...base, delayMin: 10 }); // enters at 2 (the 660 s candle), nothing after
   assert.equal(late.exit, 'time');
   assert.ok(Math.abs(late.entryVsFirst - 1) < 1e-9);
-  const down = call([[60, 1, 1, 0.4, 0.5]]);
+  const down = call([[60, 1, 1, 0.4, 0.45]]);
   assert.equal(simulateCall(down, base).exit, 'stop');
   assert.equal(simulateCall(call([[4000, 1, 1, 1, 1]]), base), null); // nobody traded within an hour
 });

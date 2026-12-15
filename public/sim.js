@@ -1,5 +1,5 @@
 // The strategy explorer's trade simulation, run in the browser on every call's CoinGecko candles.
-// Same rules as src/stats.mjs `simulate`, with every parameter adjustable:
+// Same rules as src/stats.mjs `simulate` (levels checked on candle bodies, not wicks), with every parameter adjustable:
 //   delayMin   how long after the post you buy (entry = open of the first candle starting that late or later)
 //   tp, sl     take-profit and stop multiples of the entry (null = none)
 //   holdH      sell at the close this many hours after the entry, if neither level was hit
@@ -29,8 +29,8 @@ export function simulateCall(call, p) {
   let last = entry;
   for (let i = i0; i < rows.length && rows[i][0] < end; i++) {
     const r = rows[i];
-    if (r[3] <= sl) { exit = sl; why = 'stop'; break; }
-    if (r[2] >= tp) { exit = tp; why = 'target'; break; }
+    if (Math.min(r[1], r[4]) <= sl) { exit = sl; why = 'stop'; break; }
+    if (Math.max(r[1], r[4]) >= tp) { exit = tp; why = 'target'; break; }
     if (r[0] + CANDLE_S <= end) last = r[4];
   }
   if (exit == null) exit = last;

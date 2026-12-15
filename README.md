@@ -12,7 +12,7 @@ Caller Scorecard takes every call that the [Akratos](https://t.me/agentakratos_b
 
 - **Channel ranking** by the average result of a $100 trade per call. Next to it: win rate, the share of calls that doubled within 24 h, the share dead at 72 h, the median peak, the median 24 h return and the median time to the peak.
 - **Survivorship check:** each channel's hit rate as it is, and as it would look if dead tokens were dropped, the way most trackers do it. The gap shows how much hiding dead tokens flatters a channel.
-- **Strategy explorer:** pick your own rule (how late you buy, target, stop, holding time, size) and every channel is re-scored at once in the browser on the same candles. *Find the best rule in hindsight* tries 120 rules. **Even the best of them loses $3.65 per $100 call** across 159 traded calls, and buying 5 to 60 minutes late changes little at 5-minute resolution.
+- **Strategy explorer:** pick your own rule (how late you buy, target, stop, holding time, size) and every channel is re-scored at once in the browser on the same candles. *Find the best rule in hindsight* tries 120 rules. **Even the best of them loses $4.10 per $100 call** across 159 traded calls, and buying 5 to 60 minutes late changes little at 5-minute resolution.
 - **Every call**, filterable by channel and by result (doubled, dead, not priced). A click opens the CoinGecko candles around the call, with the call, the entry, 2x and −50% marked.
 - **Score any call:** paste a Solana mint and a time, and the Worker prices it live from CoinGecko the same way.
 
@@ -41,10 +41,11 @@ The long tail is the point: most of these tokens lived for hours, on pump.fun, P
 ## Method (the numbers have to be right)
 
 - **Entry:** the open of the first 5-minute candle after the post. It is never a price from before the call. If no candle follows within an hour, the entry is the close of the candle that held the call.
-- **Peak / drawdown:** the highest high within 72 h, and the lowest low before it.
+- **Bodies, not wicks:** peaks, targets and stops are measured on candle bodies (max/min of open and close). A wick is often one odd trade inside five minutes (a sandwich, a fat finger) that closed back; counting it turned falling tokens into "2x hits".
+- **Peak / drawdown:** the highest body within 72 h, and the lowest body before it.
 - **Horizons:** the close at +1/6/24/72 h. When nobody traded, the price is unchanged. A horizon that hasn't ended yet is left empty, never estimated.
 - **Dead:** −90% or worse at 72 h.
-- **Trade:** $100 per call, sold at 2x, at −50%, or at the 24 h close. When one candle touches both levels, the stop is assumed first (the worse case). Fees are 1% per side. Price impact uses a constant-product estimate on the pool liquidity recorded at the call, and the exit liquidity is scaled by √(price ratio). A pool whose liquidity was pulled does worse than this estimate.
+- **Trade:** $100 per call, sold at 2x, at −50%, or at the 24 h close. When one candle body crosses both levels, the stop is assumed first (the worse case). Fees are 1% per side. Price impact uses a constant-product estimate on the pool liquidity recorded at the call, and the exit liquidity is scaled by √(price ratio). A pool whose liquidity was pulled does worse than this estimate.
 - **Cross-check:** each entry is compared with the USD price the bot itself read when the call arrived (`priceCheck` in the JSON, shown on the page).
 - **Privacy:** a channel is named only if its admins published it on the Akratos public leaderboard. All others are shown as "Group A", "Group B" and so on. No Telegram ids, usernames, message links or message text are exported, and a call is shown only once it is 24 hours old.
 - **Integrity:** the page shows the SHA-256 of the scored dataset.

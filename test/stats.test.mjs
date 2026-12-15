@@ -27,7 +27,7 @@ test('no trades within an hour after the call → falls back to the close of the
 
 test('outcome: peak, horizons and the dead flag', () => {
   // Entry 1.0, runs to 3x within the first hour, then dies to 0.05.
-  const rows = [[1, 1, 1, 1], [1, 3, 1, 2.5], ...flat(20, 2), ...flat(900, 0.05)];
+  const rows = [[1, 1, 1, 1], [1, 3.4, 1, 3], ...flat(20, 2), ...flat(900, 0.05)];
   const c = series(rows);
   const o = outcome(c, T0 - 1, { nowS: T0 + 100 * HOUR });
   assert.equal(o.entryPrice, 1);
@@ -45,15 +45,17 @@ test('horizons still running are null, not guessed', () => {
   assert.equal(o.dead, false);
 });
 
-test('simulate: the stop is assumed first when one candle touches both levels', () => {
-  const c = series([[1, 1, 1, 1], [1, 2.5, 0.4, 1]]);
+test('simulate: a wick alone hits nothing; a body crossing both levels counts as the stop', () => {
+  const wick = series([[1, 1, 1, 1], [1, 2.5, 0.4, 1], [1, 1, 1, 1]]);
+  assert.equal(simulate(wick, { t: T0, price: 1, index: 0 }, null).exit, 'time');
+  const c = series([[1, 1, 1, 1], [2.2, 2.5, 0.4, 0.45]]);
   const t = simulate(c, { t: T0, price: 1, index: 0 }, null);
   assert.equal(t.exit, 'stop');
   assert.ok(Math.abs(t.grossReturn - -0.5) < 1e-9);
 });
 
 test('simulate: fees and price impact come off the result', () => {
-  const c = series([[1, 1, 1, 1], [1, 2, 1, 2]]);
+  const c = series([[1, 1, 1, 1], [1, 2, 1, 2]]); // closes at 2: target on the body
   const noLiq = simulate(c, { t: T0, price: 1, index: 0 }, null);
   assert.ok(Math.abs(noLiq.netReturn - (2 * 0.99 * 0.99 - 1)) < 1e-9);
   const thin = simulate(c, { t: T0, price: 1, index: 0 }, 2000); // $1k a side: $100 moves it ~9%

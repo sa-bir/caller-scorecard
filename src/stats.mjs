@@ -10,6 +10,13 @@ export const HIT_MULTIPLE = 2; // a "hit" = the price doubled at some point with
 export const DEAD_RETURN = -0.9; // a "dead" call = down 90% or more at 72 h
 
 /** The rules of the simulated trade every call is scored with (the same for every channel). */
+/**
+ * Candle bodies, not wicks. A wick is often one odd trade (a sandwich, a fat finger) inside five minutes that
+ * closed back; nobody could rely on selling there. Peaks, targets and stops are measured on max/min(open, close).
+ */
+export const bodyHigh = (c) => Math.max(c[1], c[4]);
+export const bodyLow = (c) => Math.min(c[1], c[4]);
+
 export const STRATEGY = {
   sizeUsd: 100, // position size per call
   takeProfit: 2, // sell everything at 2x
@@ -55,10 +62,10 @@ export function outcome(candles, atS, { liquidityUsd = null, nowS = Math.floor(D
   let peakT = e.t;
   let low = e.price;
   for (const c of win) {
-    if (c[2] > peak) { peak = c[2]; peakT = c[0]; }
-    if (c[3] < low && c[0] <= peakT) low = c[3];
+    if (bodyHigh(c) > peak) { peak = bodyHigh(c); peakT = c[0]; }
+    if (bodyLow(c) < low && c[0] <= peakT) low = bodyLow(c);
   }
-  const peak24 = Math.max(e.price, ...win.filter((c) => c[0] < e.t + 24 * HOUR).map((c) => c[2]));
+  const peak24 = Math.max(e.price, ...win.filter((c) => c[0] < e.t + 24 * HOUR).map(bodyHigh));
   const returns = {};
   for (const h of HORIZONS_H) {
     if (e.t + h * HOUR > nowS) { returns[h] = null; continue; }
@@ -92,7 +99,7 @@ export function impact(sizeUsd, liquidityUsd) {
 
 /**
  * The fixed trade: buy at the entry, sell at take-profit, stop-loss or the 24 h close, whichever comes first.
- * Within one candle that touches both levels the stop is assumed first (the worse case). Costs: fees on both
+ * Levels are checked on candle bodies (see bodyHigh); within one candle whose body crosses both, the stop is assumed first (the worse case). Costs: fees on both
  * sides, and price impact from the pool's liquidity at the call (the exit liquidity scaled by sqrt(price
  * ratio), as in a constant-product pool nobody withdrew from; a pulled pool is worse than this estimate).
  */
@@ -104,8 +111,8 @@ export function simulate(candles, e, liquidityUsd, s = STRATEGY) {
   let why = 'time';
   for (let i = e.index; i < candles.length && candles[i][0] < end; i++) {
     const c = candles[i];
-    if (c[3] <= sl) { exit = sl; why = 'stop'; break; }
-    if (c[2] >= tp) { exit = tp; why = 'target'; break; }
+    if (bodyLow(c) <= sl) { exit = sl; why = 'stop'; break; }
+    if (bodyHigh(c) >= tp) { exit = tp; why = 'target'; break; }
   }
   if (exit == null) exit = priceAt(candles, e.index, end) ?? e.price;
   const gross = exit / e.price;
