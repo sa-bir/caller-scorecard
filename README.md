@@ -8,6 +8,10 @@ Caller Scorecard takes every call that the [Akratos](https://t.me/agentakratos_b
 
 > Live: https://caller-scorecard.sabirweb3.workers.dev · Demo video: _(link added on submission)_ · Built for the CoinGecko × Superteam **Long Tail** hackathon, Analytics, Data & Media track.
 
+![Channels ranked by what a follower would have made](docs/overview.jpg)
+
+![Strategy explorer: the best rule in hindsight still loses](docs/explorer.jpg)
+
 ## What you see
 
 - **Channel ranking** by the average result of a $100 trade per call. Next to it: win rate, the share of calls that doubled within 24 h, the share dead at 72 h, the median peak, the median 24 h return and the median time to the peak.
