@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { anchorState, fmtMin, hashCalls, pct, sha256Hex, usd, utcOffsetLabel } from '../public/format.js';
+import { anchorState, fmtMin, hashCalls, pct, ruleText, sha256Hex, usd, utcOffsetLabel } from '../public/format.js';
 import { hashCalls as buildHash } from '../scripts/dataset.mjs';
 
 const text = (html) => html.replace(/<[^>]+>/g, '');
@@ -45,4 +45,9 @@ test('anchorState: tampered, not anchored, anchored', () => {
 
 test('utcOffsetLabel', () => {
   assert.match(utcOffsetLabel(new Date()), /^UTC[+−]\d\d:\d\d$/);
+});
+
+test('ruleText: with no delay the entry is the first candle after the post, never "at the post"', () => {
+  assert.equal(ruleText({ delayMin: 0, tp: 2, sl: 0.5, holdH: 24 }), 'buy at the first candle after the post, sell at 2x, stop at −50%, otherwise sell after 24 h');
+  assert.equal(ruleText({ delayMin: 60, tp: null, sl: null, holdH: 1 }), 'buy 60 min after the post, no target, no stop, otherwise sell after 1 h');
 });

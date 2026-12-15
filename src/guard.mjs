@@ -24,6 +24,12 @@ export class WindowLimiter {
     return 0;
   }
 
+  /** Like take, but records nothing: 0 when a hit would be allowed now, else the ms to wait. */
+  wait(key, now = Date.now()) {
+    const list = (this.#hits.get(key) ?? []).filter((t) => t > now - this.windowMs);
+    return list.length >= this.max ? Math.max(1, list[0] + this.windowMs - now) : 0;
+  }
+
   #prune(now) {
     for (const [k, v] of this.#hits) if (!v.some((t) => t > now - this.windowMs)) this.#hits.delete(k);
   }
@@ -31,6 +37,12 @@ export class WindowLimiter {
 
 /** How far back a call may be for the live endpoints (/api/score and /api/candles). */
 export const MAX_AGE_S = 180 * 86400;
+/**
+ * The first call of the published scorecard (window.from of public/data/scorecard.json, unix seconds).
+ * /api/candles also accepts a time from here on, so the charts of the published calls keep working once the
+ * calls are older than 180 days. A test compares it with the dataset: change it when the dataset is rebuilt.
+ */
+export const PUBLISHED_FROM_S = 1793276673;
 /** Defaults of the limits (wrangler.toml [vars] can change them). One "lookup" = one uncached CoinGecko call. */
 export const DEFAULT_LOOKUPS_PER_IP_10MIN = 40;
 export const DEFAULT_LOOKUPS_PER_MIN = 20;

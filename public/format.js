@@ -50,3 +50,9 @@ export function utcOffsetLabel(date) {
   const a = Math.abs(m);
   return `UTC${m < 0 ? '−' : '+'}${String(Math.floor(a / 60)).padStart(2, '0')}:${String(a % 60).padStart(2, '0')}`;
 }
+
+/**
+ * A rule of the explorer in words. With no delay the entry is the open of the first 5-minute candle after the
+ * post, which can be minutes later, so it is never called "at the post".
+ */
+export const ruleText = (p) => `buy ${p.delayMin ? `${p.delayMin} min after the post` : 'at the first candle after the post'}, ${p.tp ? `sell at ${p.tp}x` : 'no target'}, ${p.sl ? `stop at −${Math.round((1 - p.sl) * 100)}%` : 'no stop'}, otherwise sell after ${p.holdH} h`;

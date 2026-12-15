@@ -1,5 +1,5 @@
 import { GRID_SIZE, bestRule, scoreRule } from './sim.js';
-import { anchorState, fmtMin, hashCalls, mult, pct, price, share, usd, utcOffsetLabel, when } from './format.js';
+import { anchorState, fmtMin, hashCalls, mult, pct, price, ruleText, share, usd, utcOffsetLabel, when } from './format.js';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -193,7 +193,6 @@ const rule = () => ({
   sizeUsd: Number($('#x-size').value),
   feeRate: 0.01,
 });
-const ruleText = (p) => `buy ${p.delayMin ? `${p.delayMin} min after` : 'at'} the post, ${p.tp ? `sell at ${p.tp}x` : 'no target'}, ${p.sl ? `stop at −${Math.round((1 - p.sl) * 100)}%` : 'no stop'}, otherwise sell after ${p.holdH} h`;
 
 function explore() {
   if (!series) return;

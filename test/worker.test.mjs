@@ -2,7 +2,7 @@ import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import worker, * as workerModule from '../src/worker.mjs';
-import { DEFAULT_LOOKUPS_PER_IP_10MIN, MAX_AGE_S, WindowLimiter } from '../src/guard.mjs';
+import { DEFAULT_LOOKUPS_PER_IP_10MIN, MAX_AGE_S, PUBLISHED_FROM_S, WindowLimiter } from '../src/guard.mjs';
 import { NO_POOL_REASON } from '../src/pools.mjs';
 
 // The Worker against recorded CoinGecko answers: `fetch` and the edge cache are replaced, nothing leaves the machine.
@@ -109,6 +109,18 @@ test('/api/candles: `at` outside the last 180 days never reaches CoinGecko', asy
   assert.equal(upstream.length, 0);
 });
 
+test('/api/candles: a published call keeps its chart after 180 days; /api/score and older times do not', async () => {
+  const card = JSON.parse(readFileSync(new URL('../public/data/scorecard.json', import.meta.url)));
+  assert.equal(PUBLISHED_FROM_S, Math.floor(Date.parse(card.window.from) / 1000));
+  assert.ok(card.calls.every((c) => Math.floor(c.at / 1000) >= PUBLISHED_FROM_S));
+  setup({ nowS: PUBLISHED_FROM_S + 400 * 86400 }); // more than a year after the first published call
+  assert.equal((await get(`/api/candles?pool=${OWN_POOL}&mint=${MINT}&at=${PUBLISHED_FROM_S}`)).status, 200);
+  assert.equal(upstream.length, 1);
+  assert.equal((await get(`/api/candles?pool=${OWN_POOL}&mint=${MINT}&at=${PUBLISHED_FROM_S - 1}`)).status, 400);
+  assert.equal((await get(`/api/score?mint=${MINT}&at=${PUBLISHED_FROM_S}`)).status, 400);
+  assert.equal(upstream.length, 1);
+});
+
 test('/api/candles: an ended window is cached for a day; old candles before the window are dropped', async () => {
   const old = [[AT - 6 * 86400, 1, 1, 1, 1, 1]]; // a sparse pool: `limit` reaches days back
   setup({ respond: (u) => (u.pathname.includes('/ohlcv/') ? Response.json({ data: { attributes: { ohlcv_list: [...diamond.ohlcv.data.attributes.ohlcv_list, ...old] } } }) : null) });
@@ -164,6 +176,24 @@ test('the whole isolate has a per-minute cap below the CoinGecko plan limit, and
   for (let i = 0; i < 5; i++) codes.push((await get(`/api/candles?pool=${OWN_POOL}&mint=${MINT}&at=${AT - i * 300}`, `192.0.2.${i}`, e)).status);
   assert.deepEqual(codes, [200, 200, 200, 503, 503]);
   assert.equal(upstream.length, 3);
+});
+
+test('a lookup refused by the isolate cap does not spend the visitor\'s own allowance, and a limited visitor does not spend the cap', async () => {
+  setup();
+  const e = { ...env, LOOKUPS_PER_IP_10MIN: '2', LOOKUPS_PER_MIN: '4' };
+  const at = (i) => `/api/candles?pool=${OWN_POOL}&mint=${MINT}&at=${AT - i * 300}`;
+  const nowS = Math.floor(Date.now() / 1000);
+  // Visitor A uses its 2 lookups; its further tries answer 429 and take nothing from the isolate's 4.
+  assert.deepEqual([(await get(at(0), '192.0.2.50', e)).status, (await get(at(1), '192.0.2.50', e)).status], [200, 200]);
+  for (let i = 2; i < 6; i++) assert.equal((await get(at(i), '192.0.2.50', e)).status, 429);
+  // B and C use the isolate's other 2; then D is refused with 503 three times.
+  assert.equal((await get(at(6), '192.0.2.51', e)).status, 200);
+  assert.equal((await get(at(7), '192.0.2.52', e)).status, 200);
+  for (let i = 8; i < 11; i++) assert.equal((await get(at(i), '192.0.2.53', e)).status, 503);
+  assert.equal(upstream.length, 4);
+  // A minute later the cap is free again and D still has its full allowance of 2.
+  Date.now = () => (nowS + 61) * 1000;
+  assert.deepEqual([(await get(at(8), '192.0.2.53', e)).status, (await get(at(9), '192.0.2.53', e)).status, (await get(at(10), '192.0.2.53', e)).status], [200, 200, 429]);
 });
 
 test('a CoinGecko error is passed on as 502/503 and other paths go to the static assets', async () => {

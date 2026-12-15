@@ -9,7 +9,7 @@
 // is counted against the visitor (CF-Connecting-IP) and against the whole isolate (src/guard.mjs).
 import { CANDLE_S, HOUR, normalize, outcome } from './stats.mjs';
 import { NO_POOL_REASON, NO_TRADES_REASON, POOLS_TRIED, candidatePools, poolsFrom, wantNextPage } from './pools.mjs';
-import { DEFAULT_LOOKUPS_PER_IP_10MIN, DEFAULT_LOOKUPS_PER_MIN, MAX_AGE_S, WindowLimiter } from './guard.mjs';
+import { DEFAULT_LOOKUPS_PER_IP_10MIN, DEFAULT_LOOKUPS_PER_MIN, MAX_AGE_S, PUBLISHED_FROM_S, WindowLimiter } from './guard.mjs';
 
 // Nothing but the default handler may be exported from a Worker's main module: constants live in guard.mjs.
 
@@ -32,10 +32,13 @@ function spender(request, env) {
   const l = limitersFor(env);
   const ip = request.headers.get('cf-connecting-ip') ?? 'unknown';
   return () => {
-    const waitIp = l.ip.take(ip);
+    // The visitor's own allowance is checked first but only spent once the isolate allowed the lookup: a
+    // visitor who is over the limit does not use up the isolate's slots, and a 503 costs the visitor nothing.
+    const waitIp = l.ip.wait(ip);
     if (waitIp) throw new HttpError(429, `Too many live lookups from your address. Try again in ${Math.ceil(waitIp / 60_000)} min; the published scorecard above does not need them.`, waitIp);
     const waitAll = l.all.take('*');
     if (waitAll) throw new HttpError(503, 'Too many live lookups right now, try again in a minute', waitAll);
+    l.ip.take(ip);
   };
 }
 
@@ -72,10 +75,13 @@ function parseAt(v) {
   return Number.isFinite(n) ? Math.floor(n > 1e12 ? n / 1000 : n) : null;
 }
 
-/** The call time, or a 400: it must be in the past and at most 180 days back (both endpoints). */
-function callTime(url, nowS) {
+/**
+ * The call time, or a 400: it must be in the past and at most 180 days back. `sinceS` (the chart only) moves
+ * the oldest allowed time back to the first published call, so a published call's chart never expires.
+ */
+function callTime(url, nowS, sinceS = Infinity) {
   const atS = parseAt(url.searchParams.get('at'));
-  if (!atS || atS > nowS || atS < nowS - MAX_AGE_S) throw new HttpError(400, 'at: the call time, within the last 180 days');
+  if (!atS || atS > nowS || atS < Math.min(nowS - MAX_AGE_S, sinceS)) throw new HttpError(400, 'at: the call time, within the last 180 days');
   return atS;
 }
 
@@ -132,7 +138,7 @@ export default {
         const mint = url.searchParams.get('mint') ?? '';
         const nowS = Math.floor(Date.now() / 1000);
         if (!SOL_ADDR.test(pool) || !SOL_ADDR.test(mint)) throw new HttpError(400, 'pool and mint: Solana addresses');
-        const atS = callTime(url, nowS);
+        const atS = callTime(url, nowS, PUBLISHED_FROM_S);
         return json({ candles: await candles(env, pool, mint, atS, nowS, spender(request, env)) });
       }
       return env.ASSETS.fetch(request);

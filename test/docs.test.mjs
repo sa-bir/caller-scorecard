@@ -57,7 +57,8 @@ test('README: the number of tests it states is the number there is', () => {
 });
 
 test('page: link-preview text, the no-script numbers in Method and the wording rules', () => {
-  has(html, `${t.calls} Solana calls scored on CoinGecko onchain candles`, 'index.html');
+  assert.equal(html.split(`${t.calls} Solana calls, ${t.priced} priced on CoinGecko onchain candles`).length - 1, 2, 'og and twitter descriptions');
+  assert.ok(!/calls scored on CoinGecko/.test(html));
   for (const [id, v] of [['priced', t.priced], ['unpriced', t.unpriced], ['calls', t.calls], ['impact-known', t.tradeImpactKnown], ['trades', t.tradeCount], ['stopped', t.stoppedBefore72h], ['avg', money(t.tradeAvgPnlUsd)], ['fee-only-avg', money(t.tradeAvgFeeOnlyPnlUsd)], ['grid', 600]]) {
     has(html, `<span data-fill="${id}">${v}</span>`, 'index.html');
   }
@@ -68,5 +69,6 @@ test('page: link-preview text, the no-script numbers in Method and the wording r
     assert.ok(!text.includes('—'), 'no em dashes');
     assert.ok(!/Akratos tools for Solana callers/.test(text));
   }
-  assert.ok(!/link added on submission/.test(readme));
+  assert.ok(!/link added on submission|OWNER-TODO|TODO/.test(readme), 'no placeholder lines in the README');
+  assert.ok(!/buy at the post/.test(read('public/app.js') + read('public/format.js') + html + readme));
 });
