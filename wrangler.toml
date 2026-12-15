@@ -1,0 +1,10 @@
+name = "caller-scorecard"
+main = "src/worker.mjs"
+compatibility_date = "2026-12-01"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = ["/api/*"]
+
+# Secrets (wrangler secret put): COINGECKO_API_KEY (Demo) or COINGECKO_PRO_API_KEY.

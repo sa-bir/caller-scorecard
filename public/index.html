@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caller Scorecard: which Telegram calls actually paid, dead tokens included</title>
+<meta name="description" content="Every Solana token call from Telegram channels, scored on CoinGecko onchain candles with a fixed, fee- and slippage-aware trade. Dead tokens included.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">Caller Scorecard <span class="by">by Akratos</span></div>
+  <nav><a href="#channels">Channels</a><a href="#calls">Calls</a><a href="#check">Score a call</a><a href="#method">Method</a></nav>
+</header>
+
+<main>
+  <section class="hero">
+    <h1>Which Telegram callers actually pay?</h1>
+    <p class="lede">Every Solana token call our bot saw in Telegram call channels, scored on <b>CoinGecko onchain 5-minute candles</b>. Dead tokens stay in. Every call is played with the <b>same trade</b>, after fees and slippage.</p>
+    <div class="kpis" id="kpis"></div>
+    <p class="warn" id="survivorship"></p>
+  </section>
+
+  <section id="channels">
+    <h2>Channels</h2>
+    <p class="sub">Ranked by the average result of a $100 trade per call: buy within 5 minutes of the post, sell at 2x, at −50%, or after 24 hours. Fees are 1% per side, and price impact comes from the pool's liquidity at the call. Channels need at least 10 scored calls to be ranked.</p>
+    <div class="table-wrap"><table id="channel-table"></table></div>
+  </section>
+
+  <section id="calls">
+    <div class="row-head">
+      <h2>Calls</h2>
+      <div class="filters">
+        <select id="f-channel"><option value="">All channels</option></select>
+        <select id="f-kind">
+          <option value="">All calls</option>
+          <option value="hit">Doubled within 24 h</option>
+          <option value="dead">Dead (−90% at 72 h)</option>
+          <option value="unpriced">Not priced</option>
+        </select>
+      </div>
+    </div>
+    <div class="table-wrap"><table id="call-table"></table></div>
+    <div id="chart-panel" class="chart-panel" hidden>
+      <div class="chart-head"><span id="chart-title"></span><button id="chart-close" aria-label="Close">×</button></div>
+      <canvas id="chart" height="260"></canvas>
+      <div id="chart-notes" class="sub"></div>
+    </div>
+  </section>
+
+  <section id="check">
+    <h2>Score any call</h2>
+    <p class="sub">Paste a Solana token address and the time it was called. The scorecard prices it live from CoinGecko, the same way it scores every call above.</p>
+    <form id="check-form" class="check">
+      <input id="c-mint" placeholder="Token mint address" autocomplete="off" required>
+      <input id="c-at" type="datetime-local" required>
+      <button type="submit">Score it</button>
+    </form>
+    <div id="check-out"></div>
+  </section>
+
+  <section id="method">
+    <h2>How it's scored</h2>
+    <ul class="method">
+      <li><b>Source.</b> The Solana calls that the Akratos bot's listener read from Telegram call channels. A channel is named only if its admins published it on the Akratos public leaderboard; all others are shown as "Group A", "Group B" and so on. A call is shown only once it is 24 hours old.</li>
+      <li><b>Price.</b> CoinGecko onchain OHLCV, 5-minute candles of the token's USD price, from the biggest pool that already existed at the call (pump.fun bonding curve, PumpSwap, Raydium, Meteora…). A pool created after the call is never used.</li>
+      <li><b>Entry.</b> The open of the first candle after the post. It is never a price from before the call.</li>
+      <li><b>Dead tokens stay in.</b> A token that later lost its liquidity keeps its candles on CoinGecko, so a dead call counts as the loss it was. The "if dead tokens were dropped" figure shows how much a tracker that hides them flatters a channel.</li>
+      <li><b>The trade.</b> $100 per call, sold at 2x, at −50%, or at the 24-hour close. When one candle touches both the target and the stop, the stop is assumed (the worse case). Price impact comes from a constant-product estimate on the liquidity recorded at the call; a pool whose liquidity was pulled does worse than this.</li>
+      <li><b>Cross-check.</b> CoinGecko's entry price is compared with the price the bot itself read when the call arrived. The <span id="pc"></span></li>
+      <li><b>Not financial advice.</b> This is a record of past calls, not a signal.</li>
+    </ul>
+  </section>
+</main>
+
+<footer>
+  <span>Price data by <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">CoinGecko</a></span>
+  <span id="meta"></span>
+  <span>Built for Long Tail · <a href="https://t.me/agentakratos_bot" target="_blank" rel="noopener">Akratos</a></span>
+</footer>
+<script src="app.js" type="module"></script>
+</body>
+</html>
