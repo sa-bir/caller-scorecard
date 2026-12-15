@@ -32,7 +32,12 @@ export function get(path, { maxAgeS = Infinity } = {}) {
     const i = out.lastIndexOf('\n');
     const status = Number(out.slice(i + 1));
     const body = out.slice(0, i);
-    if (status === 429) { sleep(15000 * (attempt + 1)); continue; }
+    if (status === 429) {
+      console.error(`429 on ${path.slice(0, 70)}… (${body.slice(0, 120)}) waiting ${15 * (attempt + 1)} s`);
+      sleep(15000 * (attempt + 1));
+      continue;
+    }
+    if (process.env.CG_DEBUG) console.error(`${status} ${Date.now() - last} ms ${path.slice(0, 70)}`);
     if (status === 404) { writeFileSync(file, JSON.stringify({ at: Date.now() / 1000, body: null })); return null; }
     if (status !== 200) throw new Error(`CoinGecko ${status} for ${path}: ${body.slice(0, 200)}`);
     const json = JSON.parse(body);

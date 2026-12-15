@@ -17,7 +17,18 @@ const nowS = Math.floor(Date.now() / 1000);
 const PUBLISH_DELAY_S = 24 * HOUR;
 
 const input = JSON.parse(readFileSync(file, 'utf8'));
-const calls = input.calls.filter((c) => c.at / 1000 <= nowS - PUBLISH_DELAY_S).slice(0, limit);
+// A channel posting the same token again is not a new call: only its first post of a token counts.
+const seen = new Set();
+const calls = input.calls
+  .filter((c) => c.at / 1000 <= nowS - PUBLISH_DELAY_S)
+  .sort((a, b) => a.at - b.at)
+  .filter((c) => {
+    const k = c.channel + ' ' + c.token;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  })
+  .slice(0, limit);
 const poolsCache = new Map();
 
 function candidatePools(mint, atS) {
