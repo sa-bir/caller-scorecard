@@ -8,3 +8,12 @@ binding = "ASSETS"
 run_worker_first = ["/api/*"]
 
 # Secrets (wrangler secret put): COINGECKO_API_KEY (Demo) or COINGECKO_PRO_API_KEY.
+
+# Limits of the two live endpoints (/api/score, /api/candles). One "lookup" is one CoinGecko call that was
+# not in the edge cache; cached answers are free. A new /api/score costs 2 to 6 lookups, a chart 1.
+# The counters live in each Worker isolate's memory (src/guard.mjs): they hold per isolate, not globally.
+[vars]
+# Uncached lookups one visitor address may cause in 10 minutes.
+LOOKUPS_PER_IP_10MIN = "40"
+# Uncached lookups per minute for the whole isolate (the CoinGecko Demo plan allows about 30 a minute).
+LOOKUPS_PER_MIN = "20"
