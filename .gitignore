@@ -1,6 +1,17 @@
 node_modules/
 .wrangler/
+# Secrets and local settings (.env.example is the only env file in the repo).
 .env
+.env.*
+!.env.example
 .dev.vars
+.dev.vars.*
+# Keypairs: the anchor script reads ANCHOR_KEYPAIR from a path that should be outside the repo anyway.
+*.keypair.json
+*keypair*.json
+id.json
+_private/
+# The private calls export and build leftovers.
 data/cache/
 data/*.json
+data/*.log
