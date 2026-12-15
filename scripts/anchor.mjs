@@ -21,7 +21,12 @@ if (sha !== card.datasetSha256) throw new Error(`scorecard.json says ${card.data
 
 /** The memo text of a confirmed transaction, read back from the chain. */
 async function memoOf(connection, signature) {
-  const tx = await connection.getParsedTransaction(signature, { commitment: 'confirmed', maxSupportedTransactionVersion: 0 });
+  // A transaction confirmed through one RPC node can take a few seconds to be readable from another: retry.
+  let tx = null;
+  for (let attempt = 0; attempt < 10 && !tx; attempt++) {
+    if (attempt) await new Promise((done) => setTimeout(done, 2000));
+    tx = await connection.getParsedTransaction(signature, { commitment: 'confirmed', maxSupportedTransactionVersion: 0 });
+  }
   if (!tx) throw new Error(`transaction ${signature} not found`);
   const ix = tx.transaction.message.instructions.find((i) => i.programId.equals(MEMO));
   return typeof ix?.parsed === 'string' ? ix.parsed : null;
