@@ -10,7 +10,7 @@
 <body>
 <header class="top">
   <div class="brand">Caller Scorecard <span class="by">by Akratos</span></div>
-  <nav><a href="#channels">Channels</a><a href="#calls">Calls</a><a href="#check">Score a call</a><a href="#method">Method</a></nav>
+  <nav><a href="#channels">Channels</a><a href="#explore">Explorer</a><a href="#calls">Calls</a><a href="#check">Score a call</a><a href="#method">Method</a></nav>
 </header>
 
 <main>
@@ -25,6 +25,23 @@
     <h2>Channels</h2>
     <p class="sub">Ranked by the average result of a $100 trade per call: buy within 5 minutes of the post, sell at 2x, at −50%, or after 24 hours. Fees are 1% per side, and price impact comes from the pool's liquidity at the call. Channels need at least 10 scored calls to be ranked.</p>
     <div class="table-wrap"><table id="channel-table"></table></div>
+  </section>
+
+  <section id="explore">
+    <h2>Strategy explorer</h2>
+    <p class="sub">Change the rule and every channel is re-scored at once, in your browser, on the same CoinGecko candles. Is there any rule that makes following these calls pay? Does buying late matter?</p>
+    <div class="controls">
+      <label>Buy after the post <select id="x-delay"><option value="0">at once (≤5 min)</option><option value="5">5 min</option><option value="15">15 min</option><option value="30">30 min</option><option value="60">1 hour</option></select></label>
+      <label>Take profit <select id="x-tp"><option value="1.5">1.5x</option><option value="2" selected>2x</option><option value="3">3x</option><option value="5">5x</option><option value="10">10x</option><option value="">none</option></select></label>
+      <label>Stop loss <select id="x-sl"><option value="0.3">−70%</option><option value="0.5" selected>−50%</option><option value="0.7">−30%</option><option value="0.85">−15%</option><option value="">none</option></select></label>
+      <label>Sell after <select id="x-hold"><option value="1">1 h</option><option value="6">6 h</option><option value="24" selected>24 h</option><option value="72">72 h</option></select></label>
+      <label>Size <select id="x-size"><option value="100" selected>$100</option><option value="500">$500</option><option value="2000">$2,000</option></select></label>
+      <button id="x-best" type="button">Find the best rule in hindsight</button>
+    </div>
+    <div class="kpis" id="x-kpis"></div>
+    <div class="table-wrap"><table id="x-table"></table></div>
+    <p class="sub" id="x-note"></p>
+    <div id="x-delays"></div>
   </section>
 
   <section id="calls">
@@ -68,6 +85,8 @@
       <li><b>Dead tokens stay in.</b> A token that later lost its liquidity keeps its candles on CoinGecko, so a dead call counts as the loss it was. The "if dead tokens were dropped" figure shows how much a tracker that hides them flatters a channel.</li>
       <li><b>The trade.</b> $100 per call, sold at 2x, at −50%, or at the 24-hour close. When one candle touches both the target and the stop, the stop is assumed (the worse case). Price impact comes from a constant-product estimate on the liquidity recorded at the call; a pool whose liquidity was pulled does worse than this.</li>
       <li><b>Cross-check.</b> CoinGecko's entry price is compared with the price the bot itself read when the call arrived. The <span id="pc"></span></li>
+      <li id="anchor-li" hidden></li>
+      <li><b>Strategy explorer.</b> The same trade with your own rule, run in your browser on each call's 5-minute candles (prices stored to 4 significant digits). "Best rule in hindsight" tries 120 combinations of target, stop and holding time and picks the best after the fact, so it is an upper bound, not a forecast.</li>
       <li><b>Not financial advice.</b> This is a record of past calls, not a signal.</li>
     </ul>
   </section>

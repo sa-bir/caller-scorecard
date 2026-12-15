@@ -1,3 +1,5 @@
+import { bestRule, scoreRule } from './sim.js';
+
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const pct = (x, d = 0) => (x == null ? '<span class="dim">–</span>' : `<span class="${x > 0 ? 'up' : x < 0 ? 'down' : ''}">${x > 0 ? '+' : ''}${(x * 100).toFixed(d)}%</span>`);
@@ -150,4 +152,73 @@ $('#check-form').onsubmit = async (e) => {
 const d = new Date(Date.now() - 2 * 86400e3);
 $('#c-at').value = new Date(d.getTime() - d.getTimezoneOffset() * 60e3).toISOString().slice(0, 16);
 
-load().catch((e) => { $('#kpis').innerHTML = `<p class="err">Could not load the scorecard: ${esc(e.message)}</p>`; });
+// ---- Strategy explorer -------------------------------------------------------------------------
+let series = null;
+const rule = () => ({
+  delayMin: Number($('#x-delay').value),
+  tp: $('#x-tp').value ? Number($('#x-tp').value) : null,
+  sl: $('#x-sl').value ? Number($('#x-sl').value) : null,
+  holdH: Number($('#x-hold').value),
+  sizeUsd: Number($('#x-size').value),
+  feeRate: 0.01,
+});
+const ruleText = (p) => `buy ${p.delayMin ? `${p.delayMin} min after` : 'at'} the post, ${p.tp ? `sell at ${p.tp}x` : 'no target'}, ${p.sl ? `stop at −${Math.round((1 - p.sl) * 100)}%` : 'no stop'}, otherwise sell after ${p.holdH} h`;
+
+function explore() {
+  if (!series) return;
+  const p = rule();
+  const by = scoreRule(series.calls, p);
+  const all = by.get('*');
+  const size = p.sizeUsd;
+  $('#x-kpis').innerHTML = all ? [
+    kpi(all.n, 'calls traded'),
+    kpi(usd(all.avg), `avg result per $${size}`),
+    kpi(usd(all.pnl, 0), `total, $${size} on every call`),
+    kpi(share(all.winRate), 'trades in profit'),
+    kpi(`${share(all.target / all.n)} / ${share(all.stop / all.n)}`, 'hit target / hit stop'),
+  ].join('') : '<p class="dim">No call could be traded with this rule.</p>';
+  const rows = [...by].filter(([k]) => k !== '*').sort((a, b) => b[1].avg - a[1].avg).map(([name, s]) =>
+    `<tr><td class="l">${esc(name)}</td><td class="num">${s.n}</td><td class="num">${usd(s.avg)}</td><td class="num">${usd(s.pnl, 0)}</td><td class="num">${share(s.winRate)}</td><td class="num">${share(s.target / s.n)}</td><td class="num">${share(s.stop / s.n)}</td><td class="num">${share(s.time / s.n)}</td></tr>`);
+  $('#x-table').innerHTML = `<thead><tr><th class="l">Channel</th><th>Trades</th><th>Avg result</th><th>Total</th><th>In profit</th><th>Hit target</th><th>Hit stop</th><th>Sold on time</th></tr></thead><tbody>${rows.join('')}</tbody>`;
+  $('#x-note').textContent = `Rule: ${ruleText(p)}. Fees 1% per side; price impact from the pool's liquidity at the call where it is known.`;
+  delays(p);
+}
+
+/** The cost of being late: the same rule with every entry delay. */
+function delays(p) {
+  const list = [0, 5, 15, 30, 60].map((d) => [d, scoreRule(series.calls, { ...p, delayMin: d }).get('*')]).filter(([, s]) => s);
+  const max = Math.max(...list.map(([, s]) => Math.abs(s.avg)), 1);
+  $('#x-delays').innerHTML = `<h3 class="sub" style="margin-top:22px">The same rule, bought later after the post (average result per trade):</h3><div class="bars">${list.map(([d, s]) =>
+    `<div class="bar"><span>${d ? `${d} min after` : 'at once (≤5 min)'}</span><div class="track"><div class="fill" style="${s.avg >= 0 ? 'left:50%' : `right:50%`};width:${(Math.abs(s.avg) / max) * 50}%;background:${s.avg >= 0 ? 'var(--up)' : 'var(--down)'}"></div></div><span class="num">${usd(s.avg)}</span></div>`).join('')}</div>`;
+}
+
+$('#x-best').onclick = () => {
+  if (!series) return;
+  const b = bestRule(series.calls, rule());
+  if (!b) return;
+  $('#x-tp').value = b.p.tp ?? '';
+  $('#x-sl').value = b.p.sl ?? '';
+  $('#x-hold').value = String(b.p.holdH);
+  explore();
+  $('#x-note').innerHTML = `<b>Best of ${6 * 5 * 4} rules in hindsight</b> (${esc(ruleText(b.p))}): ${usd(b.s.avg)} per trade. Chosen after the fact on the same data, so it flatters: it's an upper bound, not a forecast.`;
+};
+for (const id of ['#x-delay', '#x-tp', '#x-sl', '#x-hold', '#x-size']) $(id).onchange = explore;
+
+async function loadSeries() {
+  series = await (await fetch('data/series.json')).json();
+  explore();
+}
+new IntersectionObserver((e, o) => { if (e.some((x) => x.isIntersecting)) { o.disconnect(); loadSeries().catch((err) => { $('#x-kpis').innerHTML = `<p class="err">${esc(err.message)}</p>`; }); } }).observe($('#explore'));
+
+// ---- Dataset anchored on Solana ------------------------------------------------------------------
+async function anchor() {
+  const r = await fetch('data/anchor.json');
+  const a = r.ok ? await r.json() : null;
+  if (!a || a.datasetSha256 !== data.datasetSha256) return;
+  $('#meta').insertAdjacentHTML('afterend', `<span>Dataset hash on Solana: <a href="${esc(a.explorerUrl)}" target="_blank" rel="noopener">memo ${esc(a.signature.slice(0, 8))}…</a></span>`);
+  const li = $('#anchor-li');
+  li.hidden = false;
+  li.innerHTML = (`<b>Can't be edited later.</b> The SHA-256 of the scored calls (${esc(a.datasetSha256.slice(0, 16))}…) was written to Solana in a <a href="${esc(a.explorerUrl)}" target="_blank" rel="noopener">memo transaction</a> on ${esc(a.anchoredAt.slice(0, 10))}. The page shows the hash of the data it loaded, so any later edit would no longer match.`);
+}
+
+load().then(anchor).catch((e) => { $('#kpis').innerHTML = `<p class="err">Could not load the scorecard: ${esc(e.message)}</p>`; });

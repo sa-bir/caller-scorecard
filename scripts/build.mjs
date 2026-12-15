@@ -48,6 +48,17 @@ function candidatePools(mint, atS) {
   return poolsCache.get(mint).filter((p) => p.createdS == null || p.createdS <= atS + 300).sort((a, b) => b.reserveUsd - a.reserveUsd);
 }
 
+// For the strategy explorer: each priced call's candles from the one holding the call to +72 h, as
+// [seconds after the call, open, high, low, close], prices relative to the default entry (4 significant digits).
+const series = [];
+const sig = (x) => Number(x.toPrecision(4));
+function compact(c, atS, candles, entry) {
+  const rows = candles
+    .filter((k) => k[0] + CANDLE_S > atS && k[0] < atS + 72 * HOUR + CANDLE_S)
+    .map((k) => [k[0] - atS, sig(k[1] / entry), sig(k[2] / entry), sig(k[3] / entry), sig(k[4] / entry)]);
+  return { token: c.token, at: c.at, channel: c.channel, liq: c.liquidityUsd ?? null, entry, rows };
+}
+
 const scored = [];
 let n = 0;
 for (const c of calls) {
@@ -55,14 +66,16 @@ for (const c of calls) {
   const atS = Math.floor(c.at / 1000);
   let result = { status: 'unpriced', reason: 'CoinGecko lists no pool that existed at the call' };
   let pool = null;
+  let kept = null;
   for (const p of candidatePools(c.token, atS).slice(0, 3)) {
     const before = Math.min(atS + 73 * HOUR, nowS);
     const j = ohlcv5m(p.address, c.token, before, Math.ceil((before - (atS - HOUR)) / CANDLE_S));
     const candles = normalize(j?.data?.attributes?.ohlcv_list ?? []);
     const o = outcome(candles, atS, { liquidityUsd: c.liquidityUsd ?? null, nowS });
-    if (o.status === 'priced') { result = o; pool = p; break; }
+    if (o.status === 'priced') { result = o; pool = p; kept = candles; break; }
     result = o;
   }
+  if (kept) series.push(compact(c, atS, kept, result.entryPrice));
   // Cross-check: the entry CoinGecko gives against the price Akratos read when the call came in.
   const check = result.status === 'priced' && c.priceUsd ? result.entryPrice / c.priceUsd - 1 : null;
   scored.push({
@@ -101,4 +114,5 @@ const out = {
 out.datasetSha256 = createHash('sha256').update(JSON.stringify(out.calls)).digest('hex');
 mkdirSync(new URL('../public/data/', import.meta.url).pathname, { recursive: true });
 writeFileSync(new URL('../public/data/scorecard.json', import.meta.url).pathname, JSON.stringify(out));
+writeFileSync(new URL('../public/data/series.json', import.meta.url).pathname, JSON.stringify({ datasetSha256: out.datasetSha256, calls: series }));
 console.log(JSON.stringify({ calls: scored.length, priced: out.totals.priced, channels: channels.map((c) => [c.name, c.rank, c.stats.tradeCount, c.stats.tradeAvgPnlUsd?.toFixed(2)]), priceCheck: out.priceCheck, sha: out.datasetSha256 }, null, 1));

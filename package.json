@@ -9,6 +9,7 @@
     "deploy": "wrangler deploy"
   },
   "devDependencies": {
+    "@solana/web3.js": "^1.99.0",
     "wrangler": "^4.0.0"
   }
 }

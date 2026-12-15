@@ -12,6 +12,7 @@ Caller Scorecard takes every call that the [Akratos](https://t.me/agentakratos_b
 
 - **Channel ranking** by the average result of a $100 trade per call. Next to it: win rate, the share of calls that doubled within 24 h, the share dead at 72 h, the median peak, the median 24 h return and the median time to the peak.
 - **Survivorship check:** each channel's hit rate as it is, and as it would look if dead tokens were dropped, the way most trackers do it. The gap shows how much hiding dead tokens flatters a channel.
+- **Strategy explorer:** pick your own rule (how late you buy, target, stop, holding time, size) and every channel is re-scored at once in the browser on the same candles. *Find the best rule in hindsight* tries 120 rules. **Even the best of them loses $3.65 per $100 call** across 159 traded calls, and buying 5 to 60 minutes late changes little at 5-minute resolution.
 - **Every call**, filterable by channel and by result (doubled, dead, not priced). A click opens the CoinGecko candles around the call, with the call, the entry, 2x and −50% marked.
 - **Score any call:** paste a Solana mint and a time, and the Worker prices it live from CoinGecko the same way.
 
@@ -30,6 +31,8 @@ The long tail is the point: most of these tokens lived for hours, on pump.fun, P
 - Run time: the Worker's `/api/candles` (chart) and `/api/score` (score any call) call the same endpoints with the key held as a Worker secret, cached at the edge.
 
 ## How Solana is used
+
+- **The dataset is anchored on Solana.** The SHA-256 of the scored calls is written to an SPL Memo transaction (`scripts/anchor.mjs`, devnet). The page shows the hash of the data it loaded and links the memo, so the published record can't be edited quietly later.
 
 - Every call is a Solana token (an SPL mint) traded in Solana DEX pools. The score is built entirely from Solana onchain trading data: pool swaps aggregated into OHLCV by CoinGecko.
 - Pools are chosen by their onchain creation time. A pool created after the call can never price it.
@@ -56,6 +59,7 @@ cp .env.example .env              # put your CoinGecko key in it
 set -a; . ./.env; set +a
 node scripts/build.mjs data/calls.json   # scores the calls → public/data/scorecard.json
 npm test
+SOLANA_RPC_URL=<devnet rpc> ANCHOR_KEYPAIR=<keypair.json> node scripts/anchor.mjs   # optional: anchor the dataset hash
 npx wrangler secret put COINGECKO_API_KEY
 npx wrangler dev                  # or: npx wrangler deploy
 ```
