@@ -6,7 +6,7 @@ Telegram "call channels" post new Solana tokens all day, and their followers buy
 
 Caller Scorecard takes every call that the [Akratos](https://t.me/agentakratos_bot) bot's listener read from Telegram call channels and replays it on **CoinGecko onchain 5-minute candles**. Every call gets the same fixed trade, after fees, and after price impact where the pool's liquidity at the call is known. It then ranks the channels by what a follower would have made. Tokens that died stay in the count.
 
-> Live: https://caller-scorecard.sabirweb3.workers.dev · Built for the CoinGecko × Superteam **Long Tail** hackathon, Analytics, Data & Media track.
+> Live: https://scorecard.agentakratos.com · Built for the CoinGecko × Superteam **Long Tail** hackathon, Analytics, Data & Media track.
 
 **The published result** (`public/data/scorecard.json`): 177 calls from 4 channels over 43.5 days (2026-10-29 to 2026-12-11), 162 of them priced. Of the priced calls 10% doubled within 24 h, 10% were dead at 72 h, the median peak was 1.14x, and the fixed $100 trade lost $16.84 per call on average ($15.52 with fees only). All 4 channels lose, between $10.49 and $29.11 per call.
 

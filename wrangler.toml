@@ -2,6 +2,11 @@ name = "caller-scorecard"
 main = "src/worker.mjs"
 compatibility_date = "2026-12-01"
 
+# Served at scorecard.agentakratos.com (a Cloudflare custom domain); the workers.dev address keeps working too.
+workers_dev = true
+preview_urls = true
+routes = [{ pattern = "scorecard.agentakratos.com", custom_domain = true }]
+
 [assets]
 directory = "./public"
 binding = "ASSETS"
