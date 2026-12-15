@@ -60,3 +60,7 @@ canvas { width: 100%; display: block; }
 footer { display: flex; gap: 24px; justify-content: center; flex-wrap: wrap; color: var(--dim); font-size: 13px; padding: 26px; border-top: 1px solid var(--line); }
 .err { color: var(--down); }
 @media (max-width: 640px) { h1 { font-size: 28px; } nav { display: none; } }
+.warn-text { color: var(--warn); }
+code { font-family: var(--mono); font-size: 12px; word-break: break-all; }
+.check label.at { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--dim); }
+#basis, #impact-note { margin-top: 12px; }
